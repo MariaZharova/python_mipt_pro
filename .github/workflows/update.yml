@@ -1,0 +1,56 @@
+name: Update expenses dashboard
+
+on:
+  schedule:
+    # Run once a day at 03:17 UTC.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-dashboard:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install dashboard dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then
+            python -m pip install -r requirements.txt
+          else
+            echo "No requirements.txt found; dashboard script uses the Python standard library."
+          fi
+
+      - name: Download latest expenses CSV
+        run: |
+          curl --fail --location --silent --show-error \
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vSZdfGM6fAl90irnWys8nljS8WT0hQyMWKPpRCBEj6em06_NKyXQwFwueWQbMgLQRhMXGwE6ZlVXJVJ/pub?gid=0&single=true&output=csv" \
+            --output expenses.csv
+
+      - name: Build dashboard
+        run: python scripts/build_dashboard.py
+
+      - name: Commit and push updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add expenses.csv index.html
+          if git diff --cached --quiet; then
+            echo "No dashboard changes to commit."
+            exit 0
+          fi
+          git commit -m "Update expenses dashboard"
+          git push origin HEAD:main
